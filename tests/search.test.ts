@@ -11,8 +11,7 @@ const tools: ToolDefinition[] = [
 			properties: { workspaceId: { type: "string" } },
 			required: ["workspaceId"],
 		},
-		risk: "read",
-		tags: ["deploy", "infra"],
+		mutates: false,
 		providerId: "render",
 	},
 	{
@@ -26,8 +25,7 @@ const tools: ToolDefinition[] = [
 			},
 			required: ["workspaceId", "serviceId"],
 		},
-		risk: "write",
-		tags: ["deploy", "infra"],
+		mutates: true,
 		providerId: "render",
 	},
 	{
@@ -41,8 +39,7 @@ const tools: ToolDefinition[] = [
 			},
 			required: ["workspaceId"],
 		},
-		risk: "write",
-		tags: ["deploy", "infra"],
+		mutates: true,
 		providerId: "render",
 	},
 	{
@@ -58,8 +55,7 @@ const tools: ToolDefinition[] = [
 			},
 			required: ["owner", "repo", "head", "base"],
 		},
-		risk: "write",
-		tags: ["code", "pr"],
+		mutates: true,
 		providerId: "github",
 	},
 	{
@@ -73,8 +69,7 @@ const tools: ToolDefinition[] = [
 			},
 			required: ["channel_id", "text"],
 		},
-		risk: "write",
-		tags: ["comms"],
+		mutates: true,
 		providerId: "slack",
 	},
 ];
@@ -96,8 +91,15 @@ describe("searchCatalog", () => {
 		expect(names("pull request")).toEqual(["github.create_pull_request"]);
 	});
 
-	it("matches against tags", () => {
-		expect(names("comms")).toEqual(["slack.post_message"]);
+	it("reports whether each match mutates state", () => {
+		const { results } = searchCatalog(tools, "list_services");
+		expect(results).toEqual([
+			{
+				name: "render.list_services",
+				description: "List web services in a Render workspace",
+				mutates: false,
+			},
+		]);
 	});
 
 	it("matches against input schema parameters", () => {

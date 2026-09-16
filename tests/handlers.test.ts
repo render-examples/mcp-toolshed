@@ -15,8 +15,6 @@ function mockRegistry(tools: ToolDefinition[]): ToolRegistry {
 					id: tool.providerId,
 					type: "inline",
 					toolPrefix: tool.providerId,
-					risk: "read",
-					tags: [],
 					tools: [],
 				},
 				tools: [],
@@ -48,8 +46,7 @@ const tools: ToolDefinition[] = [
 		name: "render.list_services",
 		description: "List Render services",
 		inputSchema: { type: "object" },
-		risk: "read",
-		tags: ["deploy"],
+		mutates: false,
 		providerId: "render",
 	},
 ];
@@ -99,7 +96,7 @@ describe("handleToolCall", () => {
 			result.content[0]?.type === "text" ? result.content[0].text : "{}";
 		expect(JSON.parse(text)).toMatchObject({
 			name: "search_tools",
-			risk: "read",
+			mutates: false,
 		});
 	});
 });

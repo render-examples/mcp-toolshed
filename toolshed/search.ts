@@ -46,6 +46,13 @@ export function searchCatalog(
 }
 
 /**
+ * Serializing every schema on every search is pure waste: tool definitions are
+ * rebuilt only when a provider loads, so the text is stable for their lifetime.
+ * Keyed weakly so entries disappear with the tools they describe.
+ */
+const haystacks = new WeakMap<ToolDefinition, string>();
+
+/**
  * The whole definition is searchable, including the serialized input schema,
  * so a pattern can select on parameters — `workspaceId`, `branch` — and not
  * just prose.
@@ -54,12 +61,17 @@ export function searchCatalog(
  * pattern cannot accidentally match across a name/description boundary.
  */
 function haystack(tool: ToolDefinition): string {
-	return [
+	const cached = haystacks.get(tool);
+	if (cached !== undefined) {
+		return cached;
+	}
+	const text = [
 		tool.name,
 		tool.description,
-		tool.tags.join(" "),
 		JSON.stringify(tool.inputSchema),
 	].join("\n");
+	haystacks.set(tool, text);
+	return text;
 }
 
 function compilePattern(pattern: string) {
@@ -85,7 +97,6 @@ function toResult(tool: ToolDefinition): SearchResult {
 	return {
 		name: tool.name,
 		description: tool.description,
-		risk: tool.risk,
-		tags: tool.tags,
+		mutates: tool.mutates,
 	};
 }

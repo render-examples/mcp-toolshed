@@ -7,12 +7,9 @@ const config: McpRemoteProviderConfig = {
 	id: "example",
 	url: "https://example.com/mcp",
 	toolPrefix: "example",
-	risk: "write",
-	tags: [],
 	toolPolicy: {
 		list_items: {
-			risk: "read",
-			tags: ["approved"],
+			mutates: false,
 			requiredArguments: ["workspaceId"],
 		},
 	},
@@ -39,8 +36,7 @@ describe("explicit tool policy", () => {
 		expect(mapped).toHaveLength(1);
 		expect(mapped[0]).toMatchObject({
 			name: "example.list_items",
-			risk: "read",
-			tags: ["approved"],
+			mutates: false,
 			outputSchema: { type: "object", properties: {} },
 			annotations: { readOnlyHint: true },
 		});

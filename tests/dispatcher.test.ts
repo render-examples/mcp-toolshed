@@ -18,8 +18,6 @@ function mockRegistry(tools: ToolDefinition[]): ToolRegistry {
 					id: tool.providerId,
 					type: "inline",
 					toolPrefix: tool.providerId,
-					risk: "read",
-					tags: [],
 					tools: [],
 				},
 				tools: [],
@@ -50,8 +48,7 @@ const sampleTools: ToolDefinition[] = [
 		name: "render.list_services",
 		description: "List services",
 		inputSchema: { type: "object" },
-		risk: "read",
-		tags: ["deploy"],
+		mutates: false,
 		providerId: "render",
 	},
 	{
@@ -62,9 +59,26 @@ const sampleTools: ToolDefinition[] = [
 			properties: { title: { type: "string", minLength: 1 } },
 			required: ["title"],
 		},
-		risk: "write",
-		tags: ["code"],
+		mutates: true,
 		providerId: "github",
+	},
+];
+
+const scopedTools: ToolDefinition[] = [
+	{
+		name: "render.get_service",
+		description: "Get a service",
+		inputSchema: { type: "object" },
+		mutates: false,
+		scopeArgument: "workspaceId",
+		providerId: "render",
+	},
+	{
+		name: "render.list_workspaces",
+		description: "List workspaces",
+		inputSchema: { type: "object" },
+		mutates: false,
+		providerId: "render",
 	},
 ];
 
@@ -85,6 +99,61 @@ describe("dispatcher", () => {
 				role: "analyst",
 			}),
 		).toThrow(AccessDeniedError);
+	});
+
+	it("allows a scoped key to act on a resource it was granted", () => {
+		const dispatcher = new ToolshedDispatcher(mockRegistry(scopedTools));
+		expect(() =>
+			dispatcher.authorize(
+				"render.get_service",
+				{ id: 1, role: "admin", scopes: { render: ["tea-allowed"] } },
+				{ workspaceId: "tea-allowed" },
+			),
+		).not.toThrow();
+	});
+
+	it("denies a scoped key acting outside its resources", () => {
+		const dispatcher = new ToolshedDispatcher(mockRegistry(scopedTools));
+		expect(() =>
+			dispatcher.authorize(
+				"render.get_service",
+				{ id: 1, role: "admin", scopes: { render: ["tea-allowed"] } },
+				{ workspaceId: "tea-other" },
+			),
+		).toThrow(AccessDeniedError);
+	});
+
+	it("treats a key with no scopes for the provider as unrestricted", () => {
+		const dispatcher = new ToolshedDispatcher(mockRegistry(scopedTools));
+		expect(() =>
+			dispatcher.authorize(
+				"render.get_service",
+				{ id: 1, role: "admin", scopes: { github: ["some-org"] } },
+				{ workspaceId: "tea-anything" },
+			),
+		).not.toThrow();
+	});
+
+	it("denies a scoped key that omits the scope argument", () => {
+		const dispatcher = new ToolshedDispatcher(mockRegistry(scopedTools));
+		expect(() =>
+			dispatcher.authorize(
+				"render.get_service",
+				{ id: 1, role: "admin", scopes: { render: ["tea-allowed"] } },
+				{},
+			),
+		).toThrow(AccessDeniedError);
+	});
+
+	it("skips the scope check for tools that name no scope argument", () => {
+		const dispatcher = new ToolshedDispatcher(mockRegistry(scopedTools));
+		expect(() =>
+			dispatcher.authorize(
+				"render.list_workspaces",
+				{ id: 1, role: "admin", scopes: { render: ["tea-allowed"] } },
+				{},
+			),
+		).not.toThrow();
 	});
 
 	it("validates arguments before invoking a provider", async () => {

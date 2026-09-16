@@ -12,8 +12,6 @@ export const github = defineMcpRemoteProvider({
 		prefix: "Bearer ",
 	},
 	toolPrefix: "github",
-	risk: "write",
-	tags: ["code", "pr"],
 	toolPolicy: githubToolPolicy,
 	enabled: () => Boolean(process.env.GITHUB_TOKEN?.trim()),
 });

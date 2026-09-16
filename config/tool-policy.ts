@@ -1,15 +1,23 @@
 import type { ToolPolicyManifest } from "../toolshed/types.js";
 
+// `workspaceId` is forced into the schema and named as the scope argument, so a
+// scoped key can only act on the workspaces it was granted. `list_workspaces`
+// takes no workspaceId and is therefore unscoped — a scoped key can still see
+// that other workspaces exist, it just cannot touch them.
 const renderRead = (requiredArguments: string[] = ["workspaceId"]) => ({
-	risk: "read" as const,
-	tags: ["deploy", "infra"],
+	mutates: false,
 	requiredArguments,
+	...(requiredArguments.includes("workspaceId")
+		? { scopeArgument: "workspaceId" }
+		: {}),
 });
 
 const renderWrite = (requiredArguments: string[] = ["workspaceId"]) => ({
-	risk: "write" as const,
-	tags: ["deploy", "infra"],
+	mutates: true,
 	requiredArguments,
+	...(requiredArguments.includes("workspaceId")
+		? { scopeArgument: "workspaceId" }
+		: {}),
 });
 
 /**
@@ -43,15 +51,9 @@ export const renderToolPolicy: ToolPolicyManifest = {
 	},
 };
 
-const githubRead = {
-	risk: "read" as const,
-	tags: ["code", "pr"],
-};
+const githubRead = { mutates: false };
 
-const githubWrite = {
-	risk: "write" as const,
-	tags: ["code", "pr"],
-};
+const githubWrite = { mutates: true };
 
 export const githubToolPolicy: ToolPolicyManifest = {
 	get_me: githubRead,

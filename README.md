@@ -113,7 +113,9 @@ Render prompts for these (`sync: false` in `render.yaml`):
 | `SLACK_CHANNEL_IDS` | Optional | Comma-separated channel IDs to limit access |
 | `RENDER_MCP_URL` | Optional | Defaults to `https://mcp.render.com/mcp` |
 | `TICKET_API_URL` / `TICKET_API_KEY` | Optional | Enables custom inline provider stub |
+| `TOOLSHED_AUTH_CACHE_TTL_MS` | Optional | API-key lookup cache; defaults to 10000. `0` disables it for instant revocation |
 | `TOOLSHED_AUDIT_RETENTION_DAYS` | Optional | Audit retention; defaults to 30 days |
+| `TOOLSHED_AUDIT_CLEANUP_MAX_MINUTES` | Optional | Wall-clock budget for the cleanup cron; defaults to 10 |
 | `TOOLSHED_AUDIT_MAX_ARGUMENT_BYTES` | Optional | Maximum stored argument payload; defaults to 65536 bytes |
 | `TOOLSHED_ALLOWED_ORIGINS` | Optional | Comma-separated browser origins allowed to call `/mcp`; requests with other origins are rejected |
 | `TOOLSHED_ALLOWED_HOSTS` | With custom domains | Comma-separated custom hostnames accepted by `/mcp` |
@@ -177,7 +179,7 @@ After connecting, agents discover tools progressively:
 
 `search_tools` takes an [RE2](https://github.com/google/re2/wiki/Syntax) regular
 expression, matched case-insensitively against each tool's full definition —
-name, description, tags, and serialized input schema. There is no relevance
+name, description, and serialized input schema. There is no relevance
 ranking and no curated synonym list: a tool either matches or it does not, so
 express synonyms yourself with alternation.
 
@@ -209,9 +211,10 @@ Providers are TypeScript modules in `providers/`. Each is enabled when its env v
 To add a new provider:
 
 1. Create `providers/my-api.ts` (copy a stub)
-2. Add every approved remote/stdio tool to its explicit `toolPolicy`; unlisted upstream tools are ignored
+2. Add every approved remote/stdio tool to its explicit `toolPolicy`, marking each `mutates: true` or `mutates: false`; unlisted upstream tools are ignored
 3. Register it in `providers/index.ts`
-4. Commit, push, and redeploy
+4. **Grant access in `config/rbac.ts`.** Roles scoped by `prefixes` reach only the providers they name, so a new provider is invisible to `implementer` until you add its prefix. `analyst` and `admin` declare no prefixes and pick it up automatically — read-only and full respectively.
+5. Commit, push, and redeploy
 
 ### Slack setup
 
@@ -261,9 +264,14 @@ depend on the archived reference MCP package.
 
 Policy lives in `config/rbac.ts`. Roles: `analyst`, `implementer`, `admin`.
 
-Remote and stdio tools are deny-by-default. Their exact upstream names, risk,
-tags, and required scoping arguments are declared in `config/tool-policy.ts`.
-New or renamed upstream tools remain unavailable until reviewed.
+Remote and stdio tools are deny-by-default. Their exact upstream names,
+whether they mutate state, and required scoping arguments are declared in
+`config/tool-policy.ts`. New or renamed upstream tools remain unavailable
+until reviewed.
+
+The split is deliberate: `config/tool-policy.ts` holds facts about each tool
+that hold regardless of who deploys this, while `config/rbac.ts` holds the
+decisions about which identities reach which providers.
 
 Each role has exactly one access rule, used for both discovery and execution.
 A key is never shown a tool it cannot run, so search results are always
@@ -293,6 +301,34 @@ history:
 ```sql
 UPDATE api_keys SET revoked_at = now() WHERE label = 'ci-bot';
 ```
+
+Revocation takes effect within `TOOLSHED_AUTH_CACHE_TTL_MS` (default 10s).
+Set it to `0` for immediate revocation at the cost of a database round trip on
+every request.
+
+### Resource scopes
+
+Roles decide which *tools* a key may call. Scopes decide which *resources* it
+may touch with them — without these, any key that reaches `render.*` can act on
+every workspace the shared `RENDER_API_KEY` can see.
+
+A tool declares which argument names its resource (`scopeArgument` in
+`config/tool-policy.ts`; `workspaceId` for Render). A key declares which
+resources it may use:
+
+```sql
+INSERT INTO api_key_scopes (api_key_id, provider_id, resource_id)
+VALUES (2, 'render', 'tea-abc123');
+```
+
+A key with **no rows for a provider is unrestricted on that provider**, so
+scoping is opt-in and existing keys keep working. Once a key has a scope row,
+calls whose `scopeArgument` is absent or unlisted are denied before execution
+and recorded as `denied`.
+
+`render.list_workspaces` takes no `workspaceId` and is therefore unscoped: a
+scoped key can still see that other workspaces exist, it just cannot act on
+them.
 
 ## Health
 

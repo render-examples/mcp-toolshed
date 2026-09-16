@@ -8,10 +8,14 @@ const batchSize = positiveInteger(
 	process.env.TOOLSHED_AUDIT_CLEANUP_BATCH_SIZE,
 	5_000,
 );
-const maxBatches = positiveInteger(
-	process.env.TOOLSHED_AUDIT_CLEANUP_MAX_BATCHES,
-	100,
-);
+/**
+ * Bounded by time rather than a batch count. A fixed batch cap silently stops
+ * deleting above some undocumented daily volume, and the table then grows
+ * without anyone noticing; a wall-clock budget still protects the database but
+ * reports what it could not finish.
+ */
+const maxRuntimeMs =
+	positiveInteger(process.env.TOOLSHED_AUDIT_CLEANUP_MAX_MINUTES, 10) * 60_000;
 const staleMinutes = positiveInteger(
 	process.env.TOOLSHED_AUDIT_STALE_MINUTES,
 	10,
@@ -37,8 +41,10 @@ try {
 			[staleMinutes],
 		);
 
+		const deadline = Date.now() + maxRuntimeMs;
 		let deleted = 0;
-		for (let batch = 0; batch < maxBatches; batch++) {
+		let drained = false;
+		while (Date.now() < deadline) {
 			const result = await client.query(
 				`WITH doomed AS (
 				   SELECT id
@@ -53,11 +59,27 @@ try {
 				[retentionDays, batchSize],
 			);
 			deleted += result.rowCount ?? 0;
-			if ((result.rowCount ?? 0) < batchSize) break;
+			if ((result.rowCount ?? 0) < batchSize) {
+				drained = true;
+				break;
+			}
 		}
+
 		console.log(
 			`audit cleanup complete: ${stale.rowCount ?? 0} stale intent(s) marked unknown, ${deleted} expired event(s) deleted`,
 		);
+		if (!drained) {
+			const { rows: remaining } = await client.query<{ count: string }>(
+				`SELECT count(*)::text AS count
+				   FROM audit_events
+				  WHERE created_at < now() - ($1 * interval '1 day')`,
+				[retentionDays],
+			);
+			console.warn(
+				`audit cleanup hit its ${maxRuntimeMs / 60_000} minute budget with ${remaining[0]?.count ?? "?"} expired row(s) left. ` +
+					"Raise TOOLSHED_AUDIT_CLEANUP_MAX_MINUTES, shorten retention, or partition audit_events.",
+			);
+		}
 	}
 } finally {
 	if (locked) {

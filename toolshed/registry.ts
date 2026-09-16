@@ -158,6 +158,17 @@ export class ToolRegistry {
 		});
 	}
 
+	/**
+	 * Recovery runs on a timer owned by the registry. It used to be driven by
+	 * the readiness probe, which meant a failed provider only ever retried
+	 * because something external happened to poll us.
+	 */
+	startProviderReconciliation(intervalMs = 30_000): () => void {
+		const timer = setInterval(() => this.scheduleProviderRefresh(), intervalMs);
+		timer.unref?.();
+		return () => clearInterval(timer);
+	}
+
 	private async refreshProviders(
 		minRetryIntervalMs: number,
 		signal: AbortSignal,

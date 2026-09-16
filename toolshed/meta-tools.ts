@@ -6,7 +6,7 @@ export const META_TOOLS: ToolDefinition[] = [
 	{
 		name: "search_tools",
 		description:
-			"Find tools with an RE2 regular expression, matched case-insensitively against each tool's full definition: name, description, tags, and input schema. Returns names, descriptions, risk level, and tags. RBAC filters results to tools you may use. Cover synonyms yourself with alternation, e.g. 'database|postgres|sql', and select on parameters by matching the schema, e.g. 'workspaceId'. Backreferences and lookaround are not supported. Use '.' to list the whole catalog.",
+			"Find tools with an RE2 regular expression, matched case-insensitively against each tool's full definition: name, description, and input schema. Returns names, descriptions, and whether each tool changes state. RBAC filters results to tools you may use. Cover synonyms yourself with alternation, e.g. 'database|postgres|sql', and select on parameters by matching the schema, e.g. 'workspaceId'. Backreferences and lookaround are not supported. Use '.' to list the whole catalog.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -26,8 +26,7 @@ export const META_TOOLS: ToolDefinition[] = [
 			},
 			required: ["pattern"],
 		},
-		risk: "read",
-		tags: ["meta"],
+		mutates: false,
 		providerId: "toolshed",
 	},
 	{
@@ -45,8 +44,7 @@ export const META_TOOLS: ToolDefinition[] = [
 			},
 			required: ["name"],
 		},
-		risk: "read",
-		tags: ["meta"],
+		mutates: false,
 		providerId: "toolshed",
 	},
 ];

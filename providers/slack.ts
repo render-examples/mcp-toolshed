@@ -18,8 +18,6 @@ const limit = { type: "integer", minimum: 1, maximum: 200, default: 100 };
 export const slack = defineInlineProvider({
 	id: "slack",
 	toolPrefix: "slack",
-	risk: "write",
-	tags: ["comms"],
 	timeoutMs: 30_000,
 	enabled: () =>
 		Boolean(
@@ -35,8 +33,7 @@ export const slack = defineInlineProvider({
 				limit,
 				cursor: { type: "string" },
 			}),
-			risk: "read",
-			tags: ["comms"],
+			mutates: false,
 			handler: async (args, ctx) => {
 				const allowed = allowedChannelIds();
 				if (allowed.length) {
@@ -85,8 +82,7 @@ export const slack = defineInlineProvider({
 				{ channel_id: channelId, text },
 				["channel_id", "text"],
 			),
-			risk: "write",
-			tags: ["comms"],
+			mutates: true,
 			handler: async (args, ctx) =>
 				channelCall(
 					String(args.channel_id),
@@ -106,8 +102,7 @@ export const slack = defineInlineProvider({
 				},
 				["channel_id", "thread_ts", "text"],
 			),
-			risk: "write",
-			tags: ["comms"],
+			mutates: true,
 			handler: async (args, ctx) =>
 				channelCall(
 					String(args.channel_id),
@@ -131,8 +126,7 @@ export const slack = defineInlineProvider({
 				},
 				["channel_id", "timestamp", "reaction"],
 			),
-			risk: "write",
-			tags: ["comms"],
+			mutates: true,
 			handler: async (args, ctx) =>
 				channelCall(
 					String(args.channel_id),
@@ -152,8 +146,7 @@ export const slack = defineInlineProvider({
 				{ channel_id: channelId, limit: { ...limit, default: 10 } },
 				["channel_id"],
 			),
-			risk: "read",
-			tags: ["comms"],
+			mutates: false,
 			handler: async (args, ctx) =>
 				channelCall(
 					String(args.channel_id),
@@ -173,8 +166,7 @@ export const slack = defineInlineProvider({
 				},
 				["channel_id", "thread_ts"],
 			),
-			risk: "read",
-			tags: ["comms"],
+			mutates: false,
 			handler: async (args, ctx) =>
 				channelCall(
 					String(args.channel_id),
@@ -191,8 +183,7 @@ export const slack = defineInlineProvider({
 				limit,
 				cursor: { type: "string" },
 			}),
-			risk: "read",
-			tags: ["comms"],
+			mutates: false,
 			handler: async (args, ctx) =>
 				slackResult(
 					await slackRequest(
@@ -214,8 +205,7 @@ export const slack = defineInlineProvider({
 				{ user_id: { type: "string", minLength: 1 } },
 				["user_id"],
 			),
-			risk: "read",
-			tags: ["comms"],
+			mutates: false,
 			handler: async (args, ctx) =>
 				slackResult(
 					await slackRequest(

@@ -92,6 +92,14 @@ export class McpRemoteClient {
 		};
 	}
 
+	/**
+	 * A fresh client per call, deliberately. Pooling would save a handshake per
+	 * request, but a pooled connection needs liveness checks, reconnect, and
+	 * eviction — a classic source of subtle production failures — and the
+	 * throughput this was costing came mostly from the provider gate, which now
+	 * runs remote calls concurrently. Revisit only with a measurement showing
+	 * the handshake, not queueing, is the bottleneck.
+	 */
 	private async withClient<T>(
 		operation: (client: Client, signal: AbortSignal) => Promise<T>,
 		signal?: AbortSignal,

@@ -7,7 +7,7 @@ const URL =
 interface SearchHit {
 	name: string;
 	description?: string;
-	risk?: string;
+	mutates?: boolean;
 }
 
 interface Expectation {
@@ -109,7 +109,7 @@ async function main(): Promise<void> {
 					const hits = await search(client, "^render\\.");
 					const readTool = pick(
 						hits,
-						(h) => h.name.startsWith("render.") && h.risk === "read",
+						(h) => h.name.startsWith("render.") && h.mutates === false,
 					);
 					if (!readTool) {
 						throw new Error("analyst should discover render read tools");
@@ -123,7 +123,7 @@ async function main(): Promise<void> {
 					const hits = await search(client, "^render\\.create");
 					const writeTool = pick(
 						hits,
-						(h) => h.name.startsWith("render.") && h.risk === "write",
+						(h) => h.name.startsWith("render.") && h.mutates === true,
 					);
 					const target =
 						writeTool?.name ??
@@ -140,7 +140,7 @@ async function main(): Promise<void> {
 					const adminHits = await search(clientFor(adminKey!), "^render\\.create");
 					const writeTool = pick(
 						adminHits,
-						(h) => h.name.startsWith("render.") && h.risk === "write",
+						(h) => h.name.startsWith("render.") && h.mutates === true,
 					);
 					if (!writeTool) {
 						throw new Error("could not find render write tool via admin search");
@@ -186,7 +186,7 @@ async function main(): Promise<void> {
 					const adminHits = await search(clientFor(adminKey!), "^render\\.create");
 					const writeTool = pick(
 						adminHits,
-						(h) => h.name.startsWith("render.") && h.risk === "write",
+						(h) => h.name.startsWith("render.") && h.mutates === true,
 					);
 					if (!writeTool) {
 						throw new Error("could not find render write tool via admin search");

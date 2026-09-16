@@ -21,8 +21,7 @@ describe("validateToolArguments", () => {
 				},
 				required: ["items"],
 			},
-			risk: "read",
-			tags: [],
+			mutates: false,
 			providerId: "example",
 		};
 
@@ -47,8 +46,7 @@ describe("validateToolArguments", () => {
 					},
 				},
 			},
-			risk: "read",
-			tags: [],
+			mutates: false,
 			providerId: "example",
 		};
 		expect(() => validateToolArguments(definition, { items: [1] })).toThrow(
@@ -68,8 +66,7 @@ describe("validateToolArguments", () => {
 					child: { $recursiveRef: "#" },
 				},
 			},
-			risk: "read",
-			tags: [],
+			mutates: false,
 			providerId: "example",
 		};
 		expect(() =>

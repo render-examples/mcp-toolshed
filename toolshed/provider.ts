@@ -12,8 +12,15 @@ import type {
 import {
 	ProviderBusyError,
 	ProviderGate,
-	ProviderUnavailableError,
+	ProviderQueueTimeoutError,
 } from "./gate.js";
+
+/**
+ * Independent HTTP calls, so they need no serialization. Only stdio does,
+ * because one child process owns stdin and stdout.
+ */
+const DEFAULT_NETWORK_CONCURRENCY = 8;
+const STDIO_CONCURRENCY = 1;
 import { McpRemoteClient } from "./mcp-client.js";
 import { McpStdioClient } from "./stdio-client.js";
 
@@ -75,8 +82,10 @@ export function mapUpstreamTools(
 				upstreamTool.inputSchema,
 				policy.requiredArguments,
 			),
-			risk: policy.risk,
-			tags: [...policy.tags],
+			mutates: policy.mutates,
+			...(policy.scopeArgument
+				? { scopeArgument: policy.scopeArgument }
+				: {}),
 			...(policy.redactPaths?.length
 				? { redactPaths: [...policy.redactPaths] }
 				: {}),
@@ -114,31 +123,45 @@ export async function resolveProvider(
 		return null;
 	}
 
-	const gate = new ProviderGate();
+	const gate = new ProviderGate({
+		maxConcurrent:
+			config.maxConcurrent ??
+			(config.type === "mcp-stdio"
+				? STDIO_CONCURRENCY
+				: DEFAULT_NETWORK_CONCURRENCY),
+	});
 	let healthy = true;
 	let error: string | undefined;
 	let toolCount = 0;
 
+	let missingUpstream: string[] = [];
 	const status = (): ProviderStatus => ({
 		id: config.id,
 		configured: true,
 		healthy,
 		toolCount,
 		...(error ? { error } : {}),
+		...(missingUpstream.length ? { missingUpstream } : {}),
 	});
 	const run = async <T>(
 		fn: (signal: AbortSignal) => Promise<T>,
 		externalSignal?: AbortSignal,
 	): Promise<T> => {
 		try {
-			const result = await gate.run(fn, config.timeoutMs, externalSignal);
+			const result = await gate.run(fn, {
+				timeoutMs: config.timeoutMs,
+				queueTimeoutMs: config.queueTimeoutMs,
+				signal: externalSignal,
+			});
 			healthy = true;
 			error = undefined;
 			return result;
 		} catch (cause) {
+			// Saturation and caller cancellation say nothing about whether the
+			// provider itself is working, so they must not mark it unhealthy.
 			if (
 				!(cause instanceof ProviderBusyError) &&
-				!(cause instanceof ProviderUnavailableError) &&
+				!(cause instanceof ProviderQueueTimeoutError) &&
 				!(cause instanceof DOMException && cause.name === "AbortError")
 			) {
 				healthy = false;
@@ -190,7 +213,10 @@ export async function resolveProvider(
 			status,
 			probe: (probeSignal) =>
 				run(async (gateSignal) => {
-					await client.listTools(combineSignals(gateSignal, probeSignal));
+					const current = await client.listTools(
+						combineSignals(gateSignal, probeSignal),
+					);
+					missingUpstream = detectDrift(tools, current);
 				}),
 		};
 	}
@@ -210,10 +236,25 @@ export async function resolveProvider(
 		status,
 		probe: (probeSignal) =>
 			run(async (gateSignal) => {
-				await client.listTools(combineSignals(gateSignal, probeSignal));
+				const current = await client.listTools(
+					combineSignals(gateSignal, probeSignal),
+				);
+				missingUpstream = detectDrift(tools, current);
 			}),
 		shutdown: () => client.close(),
 	};
+}
+
+/**
+ * Approved tools that upstream has since renamed or removed. Surfaced on
+ * /health so an operator can redeploy, rather than mutating a live catalog.
+ */
+function detectDrift(approved: ToolDefinition[], upstream: Tool[]): string[] {
+	const available = new Set(upstream.map((tool) => tool.name));
+	return approved
+		.filter((tool) => !available.has(tool.upstreamName ?? tool.name))
+		.map((tool) => tool.name)
+		.sort();
 }
 
 function combineSignals(

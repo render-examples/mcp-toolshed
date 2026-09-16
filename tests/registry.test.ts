@@ -12,8 +12,6 @@ describe("ToolRegistry", () => {
 			defineInlineProvider({
 				id: "duplicate",
 				toolPrefix: name,
-				risk: "read",
-				tags: [],
 				tools: [],
 			});
 		await expect(
@@ -25,15 +23,12 @@ describe("ToolRegistry", () => {
 		const a = defineInlineProvider({
 			id: "a",
 			toolPrefix: "dup",
-			risk: "read",
-			tags: [],
 			tools: [
 				{
 					name: "dup.tool",
 					description: "one",
 					inputSchema: {},
-					risk: "read",
-					tags: [],
+					mutates: false,
 					handler: async () => ({ content: [{ type: "text", text: "a" }] }),
 				},
 			],
@@ -41,15 +36,12 @@ describe("ToolRegistry", () => {
 		const b = defineInlineProvider({
 			id: "b",
 			toolPrefix: "dup",
-			risk: "read",
-			tags: [],
 			tools: [
 				{
 					name: "dup.tool",
 					description: "two",
 					inputSchema: {},
-					risk: "read",
-					tags: [],
+					mutates: false,
 					handler: async () => ({ content: [{ type: "text", text: "b" }] }),
 				},
 			],
@@ -63,8 +55,6 @@ describe("ToolRegistry", () => {
 		const disabled = defineInlineProvider({
 			id: "disabled",
 			toolPrefix: "disabled",
-			risk: "read",
-			tags: [],
 			enabled: () => false,
 			tools: [],
 		});
@@ -84,8 +74,6 @@ describe("ToolRegistry", () => {
 		const remote = defineInlineProvider({
 			id: "remote",
 			toolPrefix: "remote",
-			risk: "read",
-			tags: [],
 			initialize: async () => {
 				if (!available) throw new Error("unavailable");
 			},
@@ -94,8 +82,7 @@ describe("ToolRegistry", () => {
 					name: "remote.list_items",
 					description: "List items",
 					inputSchema: { type: "object" },
-					risk: "read",
-					tags: [],
+					mutates: false,
 					handler: async () => ({ content: [{ type: "text", text: "ok" }] }),
 				},
 			],
@@ -121,15 +108,12 @@ describe("ToolRegistry", () => {
 		const provider = defineInlineProvider({
 			id: "stateful",
 			toolPrefix: "stateful",
-			risk: "read",
-			tags: [],
 			tools: [
 				{
 					name: "stateful.read",
 					description: "Read state",
 					inputSchema: { type: "object" },
-					risk: "read",
-					tags: [],
+					mutates: false,
 					handler: async () => {
 						if (shouldFail) {
 							throw new Error("provider unavailable");
@@ -157,8 +141,6 @@ describe("ToolRegistry", () => {
 		const provider = defineInlineProvider({
 			id: "late",
 			toolPrefix: "late",
-			risk: "read",
-			tags: [],
 			initialize: async (signal) => {
 				attempts++;
 				if (attempts === 1) {

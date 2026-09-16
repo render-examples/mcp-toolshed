@@ -3,8 +3,6 @@ import { defineInlineProvider, tool } from "../toolshed/provider.js";
 export const custom = defineInlineProvider({
 	id: "custom",
 	toolPrefix: "custom",
-	risk: "read",
-	tags: ["support"],
 	enabled: () =>
 		Boolean(
 			process.env.TICKET_API_URL?.trim() &&
@@ -21,8 +19,7 @@ export const custom = defineInlineProvider({
 				},
 				required: ["id"],
 			},
-			risk: "read",
-			tags: ["support"],
+			mutates: false,
 			async handler({ id }, ctx) {
 				const base = process.env.TICKET_API_URL?.trim();
 				const key = process.env.TICKET_API_KEY?.trim();

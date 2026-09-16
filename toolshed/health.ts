@@ -21,8 +21,10 @@ export async function checkHealth(
 	registry: ToolRegistry,
 	probeAudit = false,
 ): Promise<HealthStatus> {
+	// Deliberately a pure read. Provider recovery runs on its own interval
+	// (see startProviderReconciliation) rather than depending on something
+	// external choosing to poll this endpoint.
 	const allowEmpty = process.env.TOOLSHED_ALLOW_EMPTY === "true";
-	registry.scheduleProviderRefresh();
 	let database = false;
 	try {
 		await db().query("SELECT 1");

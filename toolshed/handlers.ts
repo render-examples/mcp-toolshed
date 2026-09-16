@@ -50,15 +50,9 @@ export async function handleToolCall(
 		const {
 			providerId: _providerId,
 			upstreamName: _upstreamName,
-			risk,
-			tags,
 			...mcpTool
 		} = tool;
-		return jsonResult({
-			...mcpTool,
-			risk,
-			tags,
-		});
+		return jsonResult(mcpTool);
 	}
 
 	if (isMetaTool(name)) {

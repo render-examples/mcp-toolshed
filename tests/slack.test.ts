@@ -25,15 +25,15 @@ afterEach(() => {
 });
 
 describe("Slack provider", () => {
-	it("assigns explicit read and write risk levels", () => {
-		const risks = Object.fromEntries(
-			slack.tools.map((definition) => [definition.name, definition.risk]),
+	it("declares which tools mutate Slack state", () => {
+		const mutates = Object.fromEntries(
+			slack.tools.map((definition) => [definition.name, definition.mutates]),
 		);
-		expect(risks["slack.list_channels"]).toBe("read");
-		expect(risks["slack.get_channel_history"]).toBe("read");
-		expect(risks["slack.get_users"]).toBe("read");
-		expect(risks["slack.post_message"]).toBe("write");
-		expect(risks["slack.add_reaction"]).toBe("write");
+		expect(mutates["slack.list_channels"]).toBe(false);
+		expect(mutates["slack.get_channel_history"]).toBe(false);
+		expect(mutates["slack.get_users"]).toBe(false);
+		expect(mutates["slack.post_message"]).toBe(true);
+		expect(mutates["slack.add_reaction"]).toBe(true);
 	});
 
 	it("enforces the channel allowlist for write calls", async () => {

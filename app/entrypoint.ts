@@ -9,6 +9,7 @@ const port = Number(process.env.PORT ?? 3000);
 
 console.log("loading tool registry…");
 const registry = await loadRegistry();
+const stopReconciliation = registry.startProviderReconciliation();
 const dispatcher = new ToolshedDispatcher(registry);
 const lifecycle = new RequestLifecycle();
 const app = createApp({ dispatcher, registry, lifecycle });
@@ -30,6 +31,7 @@ function shutdown(signal: string): Promise<void> {
 async function performShutdown(signal: string): Promise<void> {
 	console.log(`${signal} received — shutting down`);
 	try {
+		stopReconciliation();
 		lifecycle.startDraining();
 		const drained = await lifecycle.waitForIdle(65_000);
 		if (!drained) {

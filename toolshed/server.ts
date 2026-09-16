@@ -192,7 +192,7 @@ function buildMcpServer(
 	);
 
 	server.setRequestHandler(ListToolsRequestSchema, async () => ({
-		tools: META_TOOLS.map(({ risk: _risk, tags: _tags, providerId: _providerId, upstreamName: _upstreamName, ...tool }) => tool),
+		tools: META_TOOLS.map(({ mutates: _mutates, providerId: _providerId, upstreamName: _upstreamName, ...tool }) => tool),
 	}));
 
 	server.setNotificationHandler(CancelledNotificationSchema, async (notification) => {
@@ -219,13 +219,13 @@ function buildMcpServer(
 			let tool: ToolDefinition | undefined;
 			if (!isMetaTool(name)) {
 				try {
-					tool = dispatcher.authorize(name, caller);
+					tool = dispatcher.authorize(name, caller, toolArgs);
 				} catch (error) {
 					return await auditRejectedCall(caller, name, error, started);
 				}
 			}
 
-			const writeOperation = tool?.risk === "write";
+			const writeOperation = tool?.mutates === true;
 			let auditId: number | undefined;
 			try {
 				auditId = await beginAuditEvent({
@@ -257,14 +257,14 @@ function buildMcpServer(
 			} catch (error) {
 				const denied = error instanceof AccessDeniedError;
 				const notFound = error instanceof ToolNotFoundError;
+				// Only failures that could have landed upstream are `unknown`.
+				// ProviderBusyError and ProviderQueueTimeoutError mean the call was
+				// never dispatched, so recording them as uncertain would overstate
+				// the risk in the audit trail.
 				const uncertain =
 					writeOperation &&
 					error instanceof Error &&
-					[
-						"AbortError",
-						"ProviderTimeoutError",
-						"ProviderUnavailableError",
-					].includes(error.name);
+					["AbortError", "ProviderTimeoutError"].includes(error.name);
 				await finishAudit(auditId, {
 					status: denied ? "denied" : uncertain ? "unknown" : "error",
 					errorMessage: error instanceof Error ? error.message : String(error),
