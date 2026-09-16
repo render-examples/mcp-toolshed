@@ -11,6 +11,7 @@ import { resolveCaller } from "./auth.js";
 import {
 	beginAuditEvent,
 	completeAuditEvent,
+	writeAuditEvent,
 	type FinalAuditStatus,
 } from "./audit.js";
 import {
@@ -20,9 +21,9 @@ import {
 } from "./dispatcher.js";
 import { checkHealth } from "./health.js";
 import { handleToolCall } from "./handlers.js";
-import { META_TOOLS } from "./meta-tools.js";
+import { isMetaTool, META_TOOLS } from "./meta-tools.js";
 import type { ToolRegistry } from "./registry.js";
-import type { Caller, ToolCallResult } from "./types.js";
+import type { Caller, ToolCallResult, ToolDefinition } from "./types.js";
 
 export type CallerResolver = (
 	authorizationHeader: string | undefined,
@@ -211,15 +212,27 @@ function buildMcpServer(
 			controller.signal,
 		]);
 		const unregister = inFlight.register(caller.id, extra.requestId, controller);
-		const writeOperation = dispatcher.toolRisk(name) === "write";
-		let auditId: number | undefined;
 
 		try {
+			// Authorize before persisting anything. Otherwise a caller can write its
+			// argument payload into the audit table via tools it may not call.
+			let tool: ToolDefinition | undefined;
+			if (!isMetaTool(name)) {
+				try {
+					tool = dispatcher.authorize(name, caller);
+				} catch (error) {
+					return await auditRejectedCall(caller, name, error, started);
+				}
+			}
+
+			const writeOperation = tool?.risk === "write";
+			let auditId: number | undefined;
 			try {
 				auditId = await beginAuditEvent({
 					caller,
 					toolName: name,
 					arguments: toolArgs,
+					redactPaths: tool?.redactPaths,
 				});
 			} catch {
 				if (writeOperation) {
@@ -227,36 +240,42 @@ function buildMcpServer(
 				}
 			}
 
-			const result = await handleToolCall(
-				dispatcher,
-				caller,
-				name,
-				toolArgs,
-				signal,
-			);
-			await finishAudit(auditId, {
-				status: result.isError ? "error" : "success",
-				errorMessage: result.isError ? firstText(result) : undefined,
-				durationMs: Date.now() - started,
-			});
-			return result;
-		} catch (error) {
-			const denied = error instanceof AccessDeniedError;
-			const notFound = error instanceof ToolNotFoundError;
-			const uncertain =
-				writeOperation &&
-				error instanceof Error &&
-				["AbortError", "ProviderTimeoutError", "ProviderUnavailableError"].includes(
-					error.name,
+			try {
+				const result = await handleToolCall(
+					dispatcher,
+					caller,
+					name,
+					toolArgs,
+					signal,
 				);
-			await finishAudit(auditId, {
-				status: denied ? "denied" : uncertain ? "unknown" : "error",
-				errorMessage: error instanceof Error ? error.message : String(error),
-				durationMs: Date.now() - started,
-			});
-			if (denied) return toolError(`Access denied: ${error.message}`);
-			if (notFound) return toolError(error.message);
-			return toolError(error instanceof Error ? error.message : "tool call failed");
+				await finishAudit(auditId, {
+					status: result.isError ? "error" : "success",
+					errorMessage: result.isError ? firstText(result) : undefined,
+					durationMs: Date.now() - started,
+				});
+				return result;
+			} catch (error) {
+				const denied = error instanceof AccessDeniedError;
+				const notFound = error instanceof ToolNotFoundError;
+				const uncertain =
+					writeOperation &&
+					error instanceof Error &&
+					[
+						"AbortError",
+						"ProviderTimeoutError",
+						"ProviderUnavailableError",
+					].includes(error.name);
+				await finishAudit(auditId, {
+					status: denied ? "denied" : uncertain ? "unknown" : "error",
+					errorMessage: error instanceof Error ? error.message : String(error),
+					durationMs: Date.now() - started,
+				});
+				if (denied) return toolError(`Access denied: ${error.message}`);
+				if (notFound) return toolError(error.message);
+				return toolError(
+					error instanceof Error ? error.message : "tool call failed",
+				);
+			}
 		} finally {
 			unregister();
 		}
@@ -299,6 +318,31 @@ async function safelyResolveCaller(
 		console.error("caller resolution failed:", error);
 		return mcpServiceUnavailableResponse("Authentication service unavailable");
 	}
+}
+
+/**
+ * Rejected calls are recorded, but without their arguments: the caller was not
+ * authorized, so persisting its payload would let any key inflate the audit
+ * table using tools it cannot reach.
+ */
+async function auditRejectedCall(
+	caller: Caller,
+	toolName: string,
+	error: unknown,
+	started: number,
+): Promise<ToolCallResult> {
+	const denied = error instanceof AccessDeniedError;
+	const message = error instanceof Error ? error.message : String(error);
+	await writeAuditEvent({
+		caller,
+		toolName,
+		status: denied ? "denied" : "error",
+		errorMessage: message,
+		durationMs: Date.now() - started,
+	}).catch((auditError) =>
+		console.error("failed to record rejected call:", auditError),
+	);
+	return toolError(denied ? `Access denied: ${message}` : message);
 }
 
 async function finishAudit(

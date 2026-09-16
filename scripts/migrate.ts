@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,25 +77,39 @@ try {
 		}
 	}
 
-	const bootstrap = process.env.TOOLSHED_BOOTSTRAP_API_KEY?.trim();
-	if (bootstrap) {
-		const { rows } = await client.query<{ count: string }>(
-			"SELECT count(*)::text AS count FROM api_keys",
+	// The admin key is generated here and printed exactly once, rather than read
+	// from an environment variable. An env var would be a standing admin
+	// credential that silently re-mints a key on any deploy where api_keys is
+	// empty; this cannot.
+	if (process.env.TOOLSHED_BOOTSTRAP_API_KEY) {
+		throw new Error(
+			"TOOLSHED_BOOTSTRAP_API_KEY is no longer supported. Unset it; " +
+				"db:migrate generates and prints an admin key when api_keys is empty.",
 		);
-		if (rows[0]?.count === "0") {
-			await client.query(
-				`INSERT INTO api_keys (key_hash, role, label)
-		     VALUES ($1, 'admin', 'bootstrap')`,
-				[hashApiKey(bootstrap)],
-			);
-			console.log("inserted bootstrap api key (role: admin)");
-		} else {
-			console.log(
-				"ignored TOOLSHED_BOOTSTRAP_API_KEY because API keys already exist",
-			);
-		}
+	}
+	const { rows: keyCount } = await client.query<{ count: string }>(
+		"SELECT count(*)::text AS count FROM api_keys",
+	);
+	if (keyCount[0]?.count === "0") {
+		const generated = randomBytes(32).toString("hex");
+		await client.query(
+			`INSERT INTO api_keys (key_hash, role, label)
+	     VALUES ($1, 'admin', 'bootstrap')`,
+			[hashApiKey(generated)],
+		);
 		console.log(
-			"note: unset TOOLSHED_BOOTSTRAP_API_KEY after deploy — auth uses api_keys table only",
+			[
+				"",
+				"─".repeat(72),
+				"  Generated the initial admin API key. It is shown once and not stored.",
+				"  Copy it now; re-running migrate will not print it again.",
+				"",
+				`    ${generated}`,
+				"",
+				"  Revoke it with:  UPDATE api_keys SET revoked_at = now() WHERE label = 'bootstrap';",
+				"─".repeat(72),
+				"",
+			].join("\n"),
 		);
 	}
 

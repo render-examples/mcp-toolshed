@@ -1,5 +1,5 @@
 import { roles, type AccessRule } from "../config/rbac.js";
-import type { Caller, RoleName, ToolDefinition } from "./types.js";
+import type { Caller, ToolDefinition } from "./types.js";
 
 const RISK_ORDER: Record<string, number> = { read: 0, write: 1 };
 
@@ -12,19 +12,17 @@ const RISK_ORDER: Record<string, number> = { read: 0, write: 1 };
  * is reachable independently.
  */
 export function canAccess(caller: Caller, tool: ToolDefinition): boolean {
-	return matchesRule(caller.role, roles[caller.role], tool);
+	return matchesRule(roles[caller.role], tool);
 }
 
-function matchesRule(
-	role: RoleName,
-	rule: AccessRule,
-	tool: ToolDefinition,
-): boolean {
+/**
+ * No role is special-cased. A rule that declares neither prefixes nor tags
+ * matches everything within its risk ceiling, which is how `admin` is
+ * expressed — so what the config says is what the config does.
+ */
+function matchesRule(rule: AccessRule, tool: ToolDefinition): boolean {
 	if (RISK_ORDER[tool.risk] > RISK_ORDER[rule.maxRisk]) {
 		return false;
-	}
-	if (role === "admin") {
-		return true;
 	}
 	if (rule.prefixes?.length) {
 		return rule.prefixes.some((prefix) => tool.name.startsWith(prefix));

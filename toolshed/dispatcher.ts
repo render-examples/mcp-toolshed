@@ -39,8 +39,19 @@ export class ToolshedDispatcher {
 		return tool;
 	}
 
-	toolRisk(name: string): ToolDefinition["risk"] | undefined {
-		return this.registry.getTool(name)?.risk;
+	/**
+	 * Resolve and authorize without executing, so callers can decide whether a
+	 * request is permitted before committing anything durable to it.
+	 */
+	authorize(name: string, caller: Caller): ToolDefinition {
+		const tool = this.registry.getTool(name);
+		if (!tool) {
+			throw new ToolNotFoundError(name);
+		}
+		if (!canAccess(caller, tool)) {
+			throw new AccessDeniedError(`not allowed to execute ${name}`);
+		}
+		return tool;
 	}
 
 	async callTool(
@@ -49,13 +60,7 @@ export class ToolshedDispatcher {
 		caller: Caller,
 		signal?: AbortSignal,
 	): Promise<ToolCallResult> {
-		const tool = this.registry.getTool(name);
-		if (!tool) {
-			throw new ToolNotFoundError(name);
-		}
-		if (!canAccess(caller, tool)) {
-			throw new AccessDeniedError(`not allowed to execute ${name}`);
-		}
+		const tool = this.authorize(name, caller);
 		validateToolArguments(tool, args);
 		const provider = this.registry.getProvider(tool.providerId);
 		if (!provider) {

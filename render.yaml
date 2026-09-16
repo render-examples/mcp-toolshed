@@ -18,9 +18,9 @@ services:
         fromDatabase:
           name: toolshed-db
           property: connectionString
-      # Inserted into api_keys on first migrate — unset after deploy
-      - key: TOOLSHED_BOOTSTRAP_API_KEY
-        sync: false
+      # No bootstrap key here by design: db:migrate generates the initial admin
+      # key and prints it once to the deploy log. An env var would be a standing
+      # admin credential that re-mints itself whenever api_keys is empty.
       - key: RENDER_API_KEY
         sync: false
       - key: RENDER_MCP_URL

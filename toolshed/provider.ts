@@ -77,6 +77,9 @@ export function mapUpstreamTools(
 			),
 			risk: policy.risk,
 			tags: [...policy.tags],
+			...(policy.redactPaths?.length
+				? { redactPaths: [...policy.redactPaths] }
+				: {}),
 			providerId: config.id,
 			upstreamName: upstreamTool.name,
 		});

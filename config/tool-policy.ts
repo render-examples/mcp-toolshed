@@ -35,7 +35,12 @@ export const renderToolPolicy: ToolPolicyManifest = {
 	list_services: renderRead(),
 	list_workspaces: renderRead([]),
 	trigger_deploy: renderWrite(),
-	update_environment_variables: renderWrite(),
+	// Every value here is a secret by definition, and the key names are chosen
+	// by the caller — no heuristic can classify them.
+	update_environment_variables: {
+		...renderWrite(),
+		redactPaths: ["envVars[].value"],
+	},
 };
 
 const githubRead = {

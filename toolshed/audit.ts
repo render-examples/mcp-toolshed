@@ -32,6 +32,8 @@ export async function beginAuditEvent(input: {
 	caller: Caller;
 	toolName: string;
 	arguments?: Record<string, unknown>;
+	/** Declared by the tool's policy; always redacted regardless of key name. */
+	redactPaths?: string[];
 }): Promise<number> {
 	try {
 		const { rows } = await db().query<{ id: string | number }>(
@@ -44,7 +46,7 @@ export async function beginAuditEvent(input: {
 				input.caller.role,
 				input.caller.label ?? null,
 				input.toolName,
-				serializeAuditArguments(input.arguments),
+				serializeAuditArguments(input.arguments, input.redactPaths),
 			],
 		);
 		recordAuditSuccess();
@@ -93,6 +95,7 @@ export async function writeAuditEvent(input: {
 	caller: Caller;
 	toolName: string;
 	arguments?: Record<string, unknown>;
+	redactPaths?: string[];
 	status: FinalAuditStatus;
 	errorMessage?: string;
 	durationMs?: number;
@@ -113,11 +116,14 @@ export async function probeAuditStorage(): Promise<void> {
 
 export function serializeAuditArguments(
 	args: Record<string, unknown> | undefined,
+	redactPaths?: string[],
 ): string | null {
 	if (!args) {
 		return null;
 	}
-	const serialized = JSON.stringify(redactArguments(args));
+	const serialized = JSON.stringify(
+		redactArguments(args, { paths: redactPaths }),
+	);
 	const maxBytes = positiveInteger(
 		process.env.TOOLSHED_AUDIT_MAX_ARGUMENT_BYTES,
 		DEFAULT_MAX_ARGUMENT_BYTES,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { canAccess } from "../toolshed/rbac.js";
 import type { Caller, ToolDefinition } from "../toolshed/types.js";
 
@@ -53,5 +53,37 @@ describe("rbac", () => {
 		for (const tool of [renderList, renderCreate, githubPr]) {
 			expect(canAccess(admin, tool)).toBe(true);
 		}
+	});
+
+	it("honours prefix rules, which no shipped role uses but forks will", async () => {
+		vi.resetModules();
+		vi.doMock("../config/rbac.js", () => ({
+			roles: {
+				analyst: { prefixes: ["render."], maxRisk: "read" },
+				implementer: { tags: ["code"], maxRisk: "write" },
+				admin: { maxRisk: "write" },
+			},
+		}));
+		const rbac = await import("../toolshed/rbac.js");
+		expect(rbac.canAccess(analyst, renderList)).toBe(true);
+		expect(rbac.canAccess(analyst, githubPr)).toBe(false);
+		vi.doUnmock("../config/rbac.js");
+		vi.resetModules();
+	});
+
+	it("does not special-case admin: a scoped admin rule is obeyed", async () => {
+		vi.resetModules();
+		vi.doMock("../config/rbac.js", () => ({
+			roles: {
+				analyst: { tags: ["deploy"], maxRisk: "read" },
+				implementer: { tags: ["code"], maxRisk: "write" },
+				admin: { tags: ["code"], maxRisk: "write" },
+			},
+		}));
+		const rbac = await import("../toolshed/rbac.js");
+		expect(rbac.canAccess(admin, githubPr)).toBe(true);
+		expect(rbac.canAccess(admin, renderCreate)).toBe(false);
+		vi.doUnmock("../config/rbac.js");
+		vi.resetModules();
 	});
 });

@@ -41,7 +41,53 @@ describe("redactArguments", () => {
 	});
 
 	it("truncates oversized strings", () => {
-		const out = redactArguments({ body: "abcdef" }, 3);
+		const out = redactArguments({ body: "abcdef" }, { maxStringLength: 3 });
 		expect(out.body).toBe("abc…[TRUNCATED]");
+	});
+
+	it("redacts declared paths the key-name heuristic cannot catch", () => {
+		const out = redactArguments(
+			{
+				workspaceId: "tea-123",
+				envVars: [
+					{ key: "STRIPE_KEY", value: "sk_live_secret" },
+					{ key: "SENTRY_DSN", value: "https://abc@sentry.io/1" },
+					{ key: "PUBLIC_URL", value: "https://example.com" },
+				],
+			},
+			{ paths: ["envVars[].value"] },
+		);
+		expect(out).toEqual({
+			workspaceId: "tea-123",
+			envVars: [
+				{ key: "STRIPE_KEY", value: "[REDACTED]" },
+				{ key: "SENTRY_DSN", value: "[REDACTED]" },
+				{ key: "PUBLIC_URL", value: "[REDACTED]" },
+			],
+		});
+	});
+
+	it("ignores declared paths that are absent or the wrong shape", () => {
+		expect(
+			redactArguments({ other: 1 }, { paths: ["envVars[].value"] }),
+		).toEqual({ other: 1 });
+		expect(
+			redactArguments({ envVars: "not-an-array" }, { paths: ["envVars[].value"] }),
+		).toEqual({ envVars: "not-an-array" });
+	});
+
+	it("redacts every element when the path ends at the array", () => {
+		expect(
+			redactArguments({ payloads: ["a", "b"] }, { paths: ["payloads[]"] }),
+		).toEqual({ payloads: ["[REDACTED]", "[REDACTED]"] });
+	});
+
+	it("redacts a nested scalar path", () => {
+		expect(
+			redactArguments(
+				{ config: { db: { dsn: "postgres://u:p@h/db" } } },
+				{ paths: ["config.db.dsn"] },
+			),
+		).toEqual({ config: { db: { dsn: "[REDACTED]" } } });
 	});
 });

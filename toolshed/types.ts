@@ -18,6 +18,8 @@ export type ToolDefinition = Omit<Tool, "description" | "inputSchema"> & {
 	inputSchema: Record<string, unknown>;
 	risk: Risk;
 	tags: string[];
+	/** Argument paths always redacted before audit storage. See {@link RedactOptions}. */
+	redactPaths?: string[];
 	providerId: string;
 	/** Original tool name on the upstream MCP server (unprefixed). */
 	upstreamName?: string;
@@ -30,6 +32,12 @@ export interface ToolPolicy {
 	tags: string[];
 	/** Replaces the upstream description when it is absent or unhelpful. */
 	description?: string;
+	/**
+	 * Argument paths always redacted before audit storage, for tools whose
+	 * arguments carry secrets by definition. The key-name heuristic cannot
+	 * catch `STRIPE_KEY` or `SENTRY_DSN`; this does. Syntax: `envVars[].value`.
+	 */
+	redactPaths?: string[];
 	/** Arguments that must be present even when the upstream schema marks them optional. */
 	requiredArguments?: string[];
 }
