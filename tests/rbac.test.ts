@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canDiscover, canExecute } from "../toolshed/rbac.js";
-import type { ToolDefinition } from "../toolshed/types.js";
+import { canAccess } from "../toolshed/rbac.js";
+import type { Caller, ToolDefinition } from "../toolshed/types.js";
 
 const renderList: ToolDefinition = {
 	name: "render.list_services",
@@ -29,19 +29,29 @@ const githubPr: ToolDefinition = {
 	providerId: "github",
 };
 
+const analyst: Caller = { id: 1, role: "analyst" };
+const implementer: Caller = { id: 2, role: "implementer" };
+const admin: Caller = { id: 3, role: "admin" };
+
 describe("rbac", () => {
-	it("analyst can discover and execute read tools", () => {
-		expect(canDiscover({ id: 1, role: "analyst" }, renderList)).toBe(true);
-		expect(canExecute({ id: 1, role: "analyst" }, renderList)).toBe(true);
+	it("allows an analyst read tools in its tags", () => {
+		expect(canAccess(analyst, renderList)).toBe(true);
 	});
 
-	it("analyst cannot execute write tools", () => {
-		expect(canExecute({ id: 1, role: "analyst" }, renderCreate)).toBe(false);
+	it("denies an analyst any write tool", () => {
+		expect(canAccess(analyst, renderCreate)).toBe(false);
+		expect(canAccess(analyst, githubPr)).toBe(false);
 	});
 
-	it("implementer can execute code tools but not render writes", () => {
-		expect(canExecute({ id: 1, role: "implementer" }, githubPr)).toBe(true);
-		expect(canExecute({ id: 1, role: "implementer" }, renderCreate)).toBe(false);
+	it("allows an implementer code tools but no render tools", () => {
+		expect(canAccess(implementer, githubPr)).toBe(true);
+		expect(canAccess(implementer, renderCreate)).toBe(false);
+		expect(canAccess(implementer, renderList)).toBe(false);
 	});
 
+	it("allows an admin everything", () => {
+		for (const tool of [renderList, renderCreate, githubPr]) {
+			expect(canAccess(admin, tool)).toBe(true);
+		}
+	});
 });

@@ -22,9 +22,9 @@ function clientFor(key: string): McpRemoteClient {
 
 async function search(
 	client: McpRemoteClient,
-	query: string,
+	pattern: string,
 ): Promise<SearchHit[]> {
-	const result = await client.callTool("search_tools", { query, limit: 30 });
+	const result = await client.callTool("search_tools", { pattern, limit: 50 });
 	const payload = JSON.parse(firstText(result) ?? "{}") as {
 		results?: SearchHit[];
 	};
@@ -89,7 +89,7 @@ async function main(): Promise<void> {
 			label: "admin search spans render + github",
 			key: adminKey,
 			run: async (client) => {
-				const hits = await search(client, "list services pull request");
+				const hits = await search(client, "^(render|github)\\.");
 				const prefixes = new Set(hits.map((h) => h.name.split(".")[0]));
 				if (!prefixes.has("render") || !prefixes.has("github")) {
 					throw new Error(
@@ -106,7 +106,7 @@ async function main(): Promise<void> {
 				label: "analyst discovers read tools",
 				key: analystKey,
 				run: async (client) => {
-					const hits = await search(client, "list render services");
+					const hits = await search(client, "^render\\.");
 					const readTool = pick(
 						hits,
 						(h) => h.name.startsWith("render.") && h.risk === "read",
@@ -120,7 +120,7 @@ async function main(): Promise<void> {
 				label: "analyst denied write tool schema",
 				key: analystKey,
 				run: async (client) => {
-					const hits = await search(client, "create render web service");
+					const hits = await search(client, "^render\\.create");
 					const writeTool = pick(
 						hits,
 						(h) => h.name.startsWith("render.") && h.risk === "write",
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
 				label: "analyst denied write tool execution",
 				key: analystKey,
 				run: async (client) => {
-					const adminHits = await search(clientFor(adminKey!), "create render");
+					const adminHits = await search(clientFor(adminKey!), "^render\\.create");
 					const writeTool = pick(
 						adminHits,
 						(h) => h.name.startsWith("render.") && h.risk === "write",
@@ -161,9 +161,21 @@ async function main(): Promise<void> {
 				label: "implementer can discover github write tools",
 				key: implementerKey,
 				run: async (client) => {
-					const hits = await search(client, "github pull request");
+					const hits = await search(client, "^github\\.");
 					if (!hits.some((h) => h.name.startsWith("github."))) {
 						throw new Error("implementer should discover github tools");
+					}
+				},
+			},
+			{
+				label: "implementer sees no render tools at all",
+				key: implementerKey,
+				run: async (client) => {
+					const hits = await search(client, "^render\\.");
+					if (hits.length > 0) {
+						throw new Error(
+							`implementer cannot execute render tools, so it must not see them; got ${hits.map((h) => h.name).join(", ")}`,
+						);
 					}
 				},
 			},
@@ -171,7 +183,7 @@ async function main(): Promise<void> {
 				label: "implementer denied render write execution",
 				key: implementerKey,
 				run: async (client) => {
-					const adminHits = await search(clientFor(adminKey!), "create render");
+					const adminHits = await search(clientFor(adminKey!), "^render\\.create");
 					const writeTool = pick(
 						adminHits,
 						(h) => h.name.startsWith("render.") && h.risk === "write",

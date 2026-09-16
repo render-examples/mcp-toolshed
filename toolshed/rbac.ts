@@ -3,12 +3,16 @@ import type { Caller, RoleName, ToolDefinition } from "./types.js";
 
 const RISK_ORDER: Record<string, number> = { read: 0, write: 1 };
 
-export function canDiscover(caller: Caller, tool: ToolDefinition): boolean {
-	return matchesRule(caller.role, roles[caller.role].discover, tool);
-}
-
-export function canExecute(caller: Caller, tool: ToolDefinition): boolean {
-	return matchesRule(caller.role, roles[caller.role].execute, tool);
+/**
+ * The single authorization question: may this caller use this tool? Discovery
+ * and execution deliberately share one answer, so search can never surface
+ * something a later `tools/call` would reject.
+ *
+ * Still checked at all three layers — search, schema, and call — because each
+ * is reachable independently.
+ */
+export function canAccess(caller: Caller, tool: ToolDefinition): boolean {
+	return matchesRule(caller.role, roles[caller.role], tool);
 }
 
 function matchesRule(

@@ -70,7 +70,7 @@ export function mapUpstreamTools(
 		allowed.push({
 			...upstreamTool,
 			name: prefixName(config.toolPrefix, upstreamTool.name),
-			description: upstreamTool.description ?? "",
+			description: policy.description ?? upstreamTool.description ?? "",
 			inputSchema: requireArguments(
 				upstreamTool.inputSchema,
 				policy.requiredArguments,

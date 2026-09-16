@@ -6,23 +6,25 @@ export const META_TOOLS: ToolDefinition[] = [
 	{
 		name: "search_tools",
 		description:
-			"Search the toolshed catalog by natural-language query. Returns tool names, descriptions, risk level, and tags. RBAC filters results to tools you may discover.",
+			"Find tools with an RE2 regular expression, matched case-insensitively against each tool's full definition: name, description, tags, and input schema. Returns names, descriptions, risk level, and tags. RBAC filters results to tools you may use. Cover synonyms yourself with alternation, e.g. 'database|postgres|sql', and select on parameters by matching the schema, e.g. 'workspaceId'. Backreferences and lookaround are not supported. Use '.' to list the whole catalog.",
 		inputSchema: {
 			type: "object",
 			properties: {
-				query: {
+				pattern: {
 					type: "string",
 					minLength: 1,
-					description: "What you want to do, e.g. 'list render services'",
+					maxLength: 512,
+					description:
+						"RE2 regular expression, e.g. 'deploy|restart', '^render\\.(create|update)', or 'workspaceId'",
 				},
 				limit: {
 					type: "integer",
 					minimum: 1,
 					maximum: 50,
-					description: "Max results (default 10)",
+					description: "Max results (default 50)",
 				},
 			},
-			required: ["query"],
+			required: ["pattern"],
 		},
 		risk: "read",
 		tags: ["meta"],
@@ -31,7 +33,7 @@ export const META_TOOLS: ToolDefinition[] = [
 	{
 		name: "get_tool_schema",
 		description:
-			"Fetch the full input JSON Schema for a tool discovered via search_tools.",
+			"Fetch the full input JSON Schema for a tool found via search_tools.",
 		inputSchema: {
 			type: "object",
 			properties: {

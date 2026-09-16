@@ -170,16 +170,30 @@ After connecting, agents discover tools progressively:
 
 ```
 1. tools/list        → [search_tools, get_tool_schema]
-2. search_tools      → { "query": "list render services" }
+2. search_tools      → { "pattern": "list.*service" }
 3. get_tool_schema   → { "name": "render.list_services" }
 4. tools/call        → { "name": "render.list_services", "arguments": { ... } }
 ```
 
-Example `search_tools` query strings:
+`search_tools` takes an [RE2](https://github.com/google/re2/wiki/Syntax) regular
+expression, matched case-insensitively against each tool's full definition —
+name, description, tags, and serialized input schema. There is no relevance
+ranking and no curated synonym list: a tool either matches or it does not, so
+express synonyms yourself with alternation.
 
-- `"list render services"`
-- `"create pull request on github"`
-- `"post slack message"`
+- `"deploy|restart|redeploy"`
+- `"^github\\.(create|update)"`
+- `"database|postgres|sql"`
+- `"workspaceId"` — every tool that takes a workspace argument
+- `"."` — list every tool the key can use
+
+Because the schema is part of the corpus, a pattern can select on parameters
+and enum values, not just prose.
+
+Backreferences and lookaround are rejected; RE2 has no backtracking, which is
+what keeps a caller-supplied pattern from stalling the server. An empty result
+means nothing matched the pattern, not that the capability is missing — broaden
+the pattern before giving up.
 
 ### 6. Add or enable providers
 
@@ -251,11 +265,16 @@ Remote and stdio tools are deny-by-default. Their exact upstream names, risk,
 tags, and required scoping arguments are declared in `config/tool-policy.ts`.
 New or renamed upstream tools remain unavailable until reviewed.
 
-RBAC is enforced at three layers:
+Each role has exactly one access rule, used for both discovery and execution.
+A key is never shown a tool it cannot run, so search results are always
+callable and there is no separate "visible but denied" state to reason about.
 
-1. `search_tools` — only returns discoverable tools (non-empty query required)
-2. `get_tool_schema` — denied if not allowed to view
-3. `tools/call` — denied if not allowed to execute
+That single rule is enforced at three layers, because each is reachable on its
+own:
+
+1. `search_tools` — filters the catalog before matching the pattern
+2. `get_tool_schema` — denied if the key may not use the tool
+3. `tools/call` — denied if the key may not use the tool
 
 Insert additional API keys (hash must match Node `sha256` of the UTF-8 key string):
 

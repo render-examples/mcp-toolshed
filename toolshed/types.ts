@@ -28,6 +28,8 @@ export type ToolCallResult = CallToolResult;
 export interface ToolPolicy {
 	risk: Risk;
 	tags: string[];
+	/** Replaces the upstream description when it is absent or unhelpful. */
+	description?: string;
 	/** Arguments that must be present even when the upstream schema marks them optional. */
 	requiredArguments?: string[];
 }

@@ -1,6 +1,7 @@
 import type { ToolshedDispatcher } from "./dispatcher.js";
 import { MAX_SEARCH_LIMIT } from "./constants.js";
 import { isMetaTool, META_TOOLS } from "./meta-tools.js";
+import { InvalidPatternError, type SearchOutcome } from "./search.js";
 import type { Caller, ToolCallResult } from "./types.js";
 import { validateToolArguments } from "./validate.js";
 
@@ -24,13 +25,18 @@ export async function handleToolCall(
 	}
 
 	if (name === "search_tools") {
-		const query = String(args.query ?? "").trim();
-		if (!query) {
-			return toolError("query is required and must be non-empty");
-		}
+		const pattern = String(args.pattern ?? "");
 		const limit = clampSearchLimit(args.limit);
-		const results = dispatcher.searchTools(query, caller, limit);
-		return jsonResult({ results });
+		let outcome: SearchOutcome;
+		try {
+			outcome = dispatcher.searchTools(pattern, caller, limit);
+		} catch (error) {
+			if (error instanceof InvalidPatternError) {
+				return toolError(`invalid pattern: ${error.message}`);
+			}
+			throw error;
+		}
+		return jsonResult({ results: outcome.results, ...searchNote(outcome) });
 	}
 
 	if (name === "get_tool_schema") {
@@ -65,9 +71,31 @@ export async function handleToolCall(
 
 function clampSearchLimit(limit: unknown): number {
 	if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 1) {
-		return 10;
+		return MAX_SEARCH_LIMIT;
 	}
 	return Math.min(Math.floor(limit), MAX_SEARCH_LIMIT);
+}
+
+/**
+ * An empty regex result is a correct answer, not a failure, so it is not padded
+ * with a catalog dump. It does carry a hint, because an agent that reads "no
+ * results" as "no such capability" gives up on work the toolshed can do.
+ */
+function searchNote(
+	outcome: SearchOutcome,
+): { note?: string; truncated?: number } {
+	if (outcome.results.length === 0) {
+		return {
+			note: "No tool matched the pattern. Broaden it, or use '.' to list every tool you can access, before concluding the capability is missing.",
+		};
+	}
+	if (outcome.truncated > 0) {
+		return {
+			truncated: outcome.truncated,
+			note: `${outcome.truncated} further match(es) omitted by limit; narrow the pattern or raise limit.`,
+		};
+	}
+	return {};
 }
 
 function jsonResult(payload: unknown): McpToolResponse {

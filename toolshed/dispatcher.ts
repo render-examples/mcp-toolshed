@@ -1,5 +1,5 @@
-import { canDiscover, canExecute } from "./rbac.js";
-import { rankByQuery } from "./search.js";
+import { canAccess } from "./rbac.js";
+import { searchCatalog } from "./search.js";
 import type { ToolRegistry } from "./registry.js";
 import type { Caller, ToolCallResult, ToolDefinition } from "./types.js";
 import { validateToolArguments } from "./validate.js";
@@ -21,11 +21,11 @@ export class ToolNotFoundError extends Error {
 export class ToolshedDispatcher {
 	constructor(private readonly registry: ToolRegistry) {}
 
-	searchTools(query: string, caller: Caller, limit = 10) {
+	searchTools(pattern: string, caller: Caller, limit?: number) {
 		const allowed = this.registry
 			.allTools()
-			.filter((tool) => canDiscover(caller, tool));
-		return rankByQuery(allowed, query, limit);
+			.filter((tool) => canAccess(caller, tool));
+		return searchCatalog(allowed, pattern, limit);
 	}
 
 	getToolSchema(name: string, caller: Caller): ToolDefinition {
@@ -33,7 +33,7 @@ export class ToolshedDispatcher {
 		if (!tool) {
 			throw new ToolNotFoundError(name);
 		}
-		if (!canDiscover(caller, tool)) {
+		if (!canAccess(caller, tool)) {
 			throw new AccessDeniedError(`not allowed to view schema for ${name}`);
 		}
 		return tool;
@@ -53,7 +53,7 @@ export class ToolshedDispatcher {
 		if (!tool) {
 			throw new ToolNotFoundError(name);
 		}
-		if (!canExecute(caller, tool)) {
+		if (!canAccess(caller, tool)) {
 			throw new AccessDeniedError(`not allowed to execute ${name}`);
 		}
 		validateToolArguments(tool, args);

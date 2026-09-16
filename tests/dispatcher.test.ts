@@ -71,10 +71,9 @@ const sampleTools: ToolDefinition[] = [
 describe("dispatcher", () => {
 	it("filters search results by RBAC", () => {
 		const dispatcher = new ToolshedDispatcher(mockRegistry(sampleTools));
-		const results = dispatcher.searchTools("list services", {
-			id: 1,
-			role: "analyst",
-		});
+		// "." matches every tool, so anything filtered out was filtered by RBAC:
+		// the analyst may not discover the write-risk GitHub tool.
+		const { results } = dispatcher.searchTools(".", { id: 1, role: "analyst" });
 		expect(results.map((r) => r.name)).toEqual(["render.list_services"]);
 	});
 

@@ -26,7 +26,8 @@
     "@modelcontextprotocol/sdk": "1.30.0",
     "ajv": "^8.20.0",
     "hono": "^4.0.0",
-    "pg": "^8.23.0"
+    "pg": "^8.23.0",
+    "re2js": "^2.8.6"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
